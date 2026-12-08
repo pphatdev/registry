@@ -14,8 +14,6 @@ import { removeCommand } from './cli/commands/remove';
 import { initCommand } from './cli/commands/init';
 import { listCommand } from './cli/commands/list';
 import { configCommand } from './cli/commands/config';
-import { statsCommand } from './cli/commands/stats';
-import { record as recordTelemetry } from './core/telemetry';
 import chalk from 'chalk';
 import { version, name } from '../package.json';
 
@@ -85,7 +83,6 @@ program.addCommand(removeSkillCommand);
 program.addCommand(initCommand);
 program.addCommand(listCommand);
 program.addCommand(configCommand);
-program.addCommand(statsCommand);
 
 async function main() {
   const args = process.argv;
@@ -93,26 +90,7 @@ async function main() {
     console.log(WELCOME_MESSAGE);
   }
 
-  const started = Date.now();
-  const command = args[2] && !args[2].startsWith('-') ? args[2] : '(root)';
-  const cmdArgs = args.slice(3);
-  let success = true;
-
-  try {
-    await program.parseAsync(args);
-  } catch (err) {
-    success = false;
-    throw err;
-  } finally {
-    await recordTelemetry({
-      alias: invokedAs,
-      command,
-      args: cmdArgs,
-      version,
-      success,
-      durationMs: Date.now() - started,
-    });
-  }
+  await program.parseAsync(args);
 
   await checkUpdate();
 }

@@ -157,18 +157,8 @@ pphat add-icon github
 
 ---
 
-## 📊 Anonymous Usage Telemetry
-
-This CLI collects anonymous usage stats so we can see which icons and components are most useful to the community and prioritize what to add next. For detailed telemetry information, opt-out methods, and self-hosting options, see [`docs/TELEMETRY.md`](./docs/TELEMETRY.md).
-
----
-
-
 ## 🛠 For Contributors / Registry Maintainers
 
 Working on the CLI or updating the icon registry? See [`docs/DEVELOPMENT.md`](./docs/DEVELOPMENT.md) for build, publish, and registry-generation steps.
 
 - [`docs/DEVELOPMENT.md`](./docs/DEVELOPMENT.md) — building the CLI and rebuilding the registry
-- [`docs/DEPLOY.md`](./docs/DEPLOY.md) — deployment procedure
-- [`docs/TELEMETRY.md`](./docs/TELEMETRY.md) — usage telemetry guide and opt-out details
-- [`docs/TRACKER.md`](./docs/TRACKER.md) — telemetry backend notes
