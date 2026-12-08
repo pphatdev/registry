@@ -33,8 +33,3 @@ $env:GITHUB_TOKEN="your_token"; npm run build:registry
 ```
 
 > **Note**: There is an automated GitHub Actions workflow included that runs automatically whenever a new GitHub **Release** is published, ensuring the registry stays perfectly up to date!
-
-## Related Docs
-
-- [DEPLOY.md](./DEPLOY.md) — deployment / release procedure
-- [TRACKER.md](./TRACKER.md) — telemetry backend notes

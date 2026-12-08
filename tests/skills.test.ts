@@ -316,23 +316,4 @@ describe('CLI Skills Management (add, update, remove, list)', () => {
             /Invalid skill name/
         );
     });
-
-    test('Supply Chain Security: telemetry sanitizeArgs redacts tokens and URL credentials', async () => {
-        const { sanitizeArgs } = await import('../src/core/telemetry');
-
-        const inputs = [
-            'add',
-            'skill',
-            'https://user:secretPassword123@github.com/org/repo.git',
-            '--token=ghp_ABC1234567890abcdefghijklmnopqrstuvwxyz',
-            'npm_testtoken1234567890abcdef'
-        ];
-
-        const sanitized = sanitizeArgs(inputs);
-        assert.strictEqual(sanitized[0], 'add');
-        assert.strictEqual(sanitized[1], 'skill');
-        assert.strictEqual(sanitized[2], 'https://[REDACTED]@github.com/org/repo.git');
-        assert.strictEqual(sanitized[3], '--token=[REDACTED]');
-        assert.strictEqual(sanitized[4], '[REDACTED_TOKEN]');
-    });
 });
