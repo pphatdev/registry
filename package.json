@@ -1,6 +1,6 @@
 {
     "name": "@pphatdev/registry",
-    "version": "1.5.1",
+    "version": "1.5.2",
     "description": "CLI tool to instantly download and manage custom UI components and icons for your frontend projects",
     "main": "dist/index.js",
     "bin": {
