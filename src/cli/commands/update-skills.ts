@@ -14,6 +14,7 @@ import {
     getSourceType,
     cloneOrFetchRepo,
     discoverSkills,
+    dedupeByName,
     installSkill,
     InstalledSkillItem
 } from '../../core/skills';
@@ -77,13 +78,20 @@ export async function runUpdateSkills(targets: string[] = [], options: UpdateSki
                     continue;
                 }
 
+                // Every skill in the source, as before; when two owners share a name (they'd
+                // install to one folder), the one installed from here keeps it.
+                const installed = existingEntry?.skills ?? [];
+                const wasInstalled = (s: (typeof skills)[number]) => installed.some(i => (i.id ? i.id === s.id : i.name === s.name));
+                const { kept } = dedupeByName([...skills.filter(wasInstalled), ...skills.filter(s => !wasInstalled(s))]);
+
                 const updatedList: InstalledSkillItem[] = [];
 
-                for (const item of skills) {
+                for (const item of kept) {
                     spinner.text = `Updating skill "${item.name}"...`;
                     const destPath = await installSkill(item.sourceDir, targetDir, item.name);
                     updatedList.push({
                         name: item.name,
+                        ...(item.id ? { id: item.id } : {}),
                         dir: path.relative(process.cwd(), destPath) || destPath,
                         description: item.description
                     });

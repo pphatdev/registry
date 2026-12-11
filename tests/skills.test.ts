@@ -9,6 +9,7 @@ describe('CLI Skills Management (add, update, remove, list)', () => {
     const testDir = path.resolve(__dirname, 'temp_skills_test_dir');
     const mockRepoDir = path.resolve(__dirname, 'mock_skills_repo');
     const mockMultiRepoDir = path.resolve(__dirname, 'mock_multi_skills_repo');
+    const mockNsRepoDir = path.resolve(__dirname, 'mock_namespaced_skills_repo');
 
     before(() => {
         if (!fs.existsSync(testDir)) fs.mkdirSync(testDir, { recursive: true });
@@ -36,6 +37,23 @@ describe('CLI Skills Management (add, update, remove, list)', () => {
             path.join(skill2Dir, 'SKILL.md'),
             `---\nname: skill-two\ndescription: Second modular skill\n---\n# Skill Two\n`
         );
+    });
+
+    before(() => {
+        // 3. A namespaced catalog: .agents/skills/<owner>/<skill>/, one name under two owners, plus a flat skill
+        const put = (rel: string, name: string, body: string) => {
+            const dir = path.join(mockNsRepoDir, '.agents', 'skills', rel);
+            fs.mkdirSync(dir, { recursive: true });
+            fs.writeFileSync(path.join(dir, 'SKILL.md'), `---\nname: ${name}\ndescription: ${body}\n---\n# ${name}\n${body}\n`);
+        };
+        put('alice/review', 'review', 'Alice reviews');
+        put('bob/review', 'review', 'Bob reviews');
+        put('bob/lint', 'lint', 'Bob lints');
+        put('debug', 'debug', 'Flat debug');
+    });
+
+    after(() => {
+        if (fs.existsSync(mockNsRepoDir)) fs.rmSync(mockNsRepoDir, { recursive: true, force: true });
     });
 
     after(() => {
@@ -212,6 +230,34 @@ describe('CLI Skills Management (add, update, remove, list)', () => {
 
         assert.ok(!fs.existsSync(path.join(testDir, '.agent', 'skills', 'skill-one')));
         assert.ok(fs.existsSync(path.join(testDir, '.agent', 'skills', 'skill-two')));
+    });
+
+    test('namespaced catalog: `--list` shows owner/skill ids next to flat names', () => {
+        const output = execSync(`npx tsx ${cliPath} add skill ${mockNsRepoDir} --list`, { cwd: testDir, encoding: 'utf-8' });
+        for (const id of ['alice/review', 'bob/review', 'bob/lint', 'debug']) assert.ok(output.includes(id), `--list should show ${id}`);
+    });
+
+    test('namespaced catalog: `--skill owner/skill` installs that owner\'s skill under its own name', () => {
+        execSync(`npx tsx ${cliPath} add skill ${mockNsRepoDir} --skill bob/review -y`, { cwd: testDir, encoding: 'utf-8' });
+        const md = fs.readFileSync(path.join(testDir, '.agent', 'skills', 'review', 'SKILL.md'), 'utf-8');
+        assert.match(md, /Bob reviews/);
+        assert.ok(!fs.existsSync(path.join(testDir, '.agent', 'skills', 'lint')));
+        const manifest = JSON.parse(fs.readFileSync(path.join(testDir, '.skills.json'), 'utf-8'));
+        assert.deepStrictEqual(manifest.skills[mockNsRepoDir].skills.map((s: { id?: string; name: string }) => s.id ?? s.name), ['bob/review']);
+    });
+
+    test('namespaced catalog: installing everything keeps the first of two same-named skills and says so', () => {
+        const out = execSync(`npx tsx ${cliPath} add skill ${mockNsRepoDir} -y 2>&1`, { cwd: testDir, encoding: 'utf-8' });
+        const skillsDir = path.join(testDir, '.agent', 'skills');
+        assert.deepStrictEqual(fs.readdirSync(skillsDir).sort(), ['debug', 'lint', 'review']);
+        assert.match(fs.readFileSync(path.join(skillsDir, 'review', 'SKILL.md'), 'utf-8'), /Alice reviews/);
+        assert.match(out, /Skipped bob\/review/);
+    });
+
+    test('namespaced catalog: `update skill` keeps the owner that was installed', () => {
+        execSync(`npx tsx ${cliPath} add skill ${mockNsRepoDir} --skill bob/review -y`, { cwd: testDir, encoding: 'utf-8' });
+        execSync(`npx tsx ${cliPath} update skill ${mockNsRepoDir}`, { cwd: testDir, encoding: 'utf-8' });
+        assert.match(fs.readFileSync(path.join(testDir, '.agent', 'skills', 'review', 'SKILL.md'), 'utf-8'), /Bob reviews/);
     });
 
     test('`pphat add skill <source> -a <agent>` installs into specified agent directory (e.g. claude)', () => {
