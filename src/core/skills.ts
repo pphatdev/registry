@@ -23,6 +23,8 @@ export interface ParsedSkillSource {
 
 export interface InstalledSkillItem {
     name: string;
+    /** `owner/skill` when it came from a namespaced catalog. */
+    id?: string;
     dir: string;
     description?: string;
 }
@@ -55,6 +57,12 @@ export interface SkillsLockFile {
 
 export interface DiscoveredSkill {
     name: string;
+    /**
+     * Its path under the skills folder when that is deeper than one level, e.g.
+     * `L-Sophat/review` for `.agents/skills/L-Sophat/review/SKILL.md`. Installs still go
+     * to a folder named `name`.
+     */
+    id?: string;
     sourceDir: string;
     description?: string;
     skillPath?: string;
@@ -553,6 +561,51 @@ export async function cloneOrFetchRepo(parsed: ParsedSkillSource): Promise<{ tem
     }
 }
 
+/** A folder holding a SKILL.md: its name (frontmatter, else the folder), description and path. */
+async function readSkillDir(repoDir: string, skillDir: string, folder: string, id?: string): Promise<DiscoveredSkill> {
+    const skillMd = path.join(skillDir, 'SKILL.md');
+    let name = folder;
+    let description: string | undefined;
+    try {
+        const fm = parseSkillFrontmatter(await fs.readFile(skillMd, 'utf-8'));
+        if (fm.name && isValidSkillName(fm.name)) name = fm.name;
+        description = fm.description;
+    } catch {
+        // ignore read error
+    }
+    const skillPath = path.relative(repoDir, skillMd).replace(/\\/g, '/');
+    return id ? { name, id, sourceDir: skillDir, description, skillPath } : { name, sourceDir: skillDir, description, skillPath };
+}
+
+/** How a skill is shown and picked: `owner/skill` in a namespaced catalog, else its name. */
+export const skillLabel = (s: DiscoveredSkill): string => s.id ?? s.name;
+
+/** Whether a `--skill` value names this skill: its name or its `owner/skill` id, any case. */
+export function matchesSkill(s: DiscoveredSkill, requested: string): boolean {
+    const r = requested.toLowerCase();
+    return r === s.name.toLowerCase() || (!!s.id && r === s.id.toLowerCase());
+}
+
+/**
+ * Installs go to a folder named after the skill, so two skills with one name (from two
+ * owners) can't both be installed: the first is kept, the rest come back as `skipped`.
+ */
+export function dedupeByName(skills: DiscoveredSkill[]): { kept: DiscoveredSkill[]; skipped: { skill: DiscoveredSkill; clashesWith: DiscoveredSkill }[] } {
+    const byName = new Map<string, DiscoveredSkill>();
+    const kept: DiscoveredSkill[] = [];
+    const skipped: { skill: DiscoveredSkill; clashesWith: DiscoveredSkill }[] = [];
+    for (const s of skills) {
+        const key = s.name.toLowerCase();
+        const first = byName.get(key);
+        if (first) skipped.push({ skill: s, clashesWith: first });
+        else {
+            byName.set(key, s);
+            kept.push(s);
+        }
+    }
+    return { kept, skipped };
+}
+
 /**
 * Discover Skills within a Repository
 * @description Finds skill folders containing SKILL.md within a cloned or local repository
@@ -602,25 +655,22 @@ export async function discoverSkills(
     for (const cand of candidateDirs) {
         const candPath = path.join(repoDir, cand);
         if (existsSync(candPath)) {
-            const entries = await fs.readdir(candPath, { withFileTypes: true });
+            // `<skill>/SKILL.md`, or one level down for a namespaced catalog: `<owner>/<skill>/SKILL.md`
+            const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+            const entries = (await fs.readdir(candPath, { withFileTypes: true })).sort(byName);
             for (const entry of entries) {
-                if (entry.isDirectory() && !entry.name.startsWith('.')) {
-                    const skillDir = path.join(candPath, entry.name);
-                    const skillMd = path.join(skillDir, 'SKILL.md');
-                    let name = entry.name;
-                    let description: string | undefined;
-
-                    if (existsSync(skillMd)) {
-                        try {
-                            const content = await fs.readFile(skillMd, 'utf-8');
-                            const fm = parseSkillFrontmatter(content);
-                            if (fm.name && isValidSkillName(fm.name)) name = fm.name;
-                            description = fm.description;
-                        } catch {
-                            // ignore read error
-                        }
-                        const relSkillMd = path.relative(repoDir, skillMd).replace(/\\/g, '/');
-                        discovered.push({ name, sourceDir: skillDir, description, skillPath: relSkillMd });
+                if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
+                const entryDir = path.join(candPath, entry.name);
+                if (existsSync(path.join(entryDir, 'SKILL.md'))) {
+                    discovered.push(await readSkillDir(repoDir, entryDir, entry.name));
+                    continue;
+                }
+                const inner = (await fs.readdir(entryDir, { withFileTypes: true }).catch(() => [])).sort(byName);
+                for (const sub of inner) {
+                    if (!sub.isDirectory() || sub.name.startsWith('.')) continue;
+                    const subDir = path.join(entryDir, sub.name);
+                    if (existsSync(path.join(subDir, 'SKILL.md'))) {
+                        discovered.push(await readSkillDir(repoDir, subDir, sub.name, `${entry.name}/${sub.name}`));
                     }
                 }
             }

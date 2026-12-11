@@ -21,7 +21,10 @@ import {
     SUPPORTED_AGENTS,
     InstalledSkillItem,
     DiscoveredSkill,
-    AgentDefinition
+    AgentDefinition,
+    skillLabel,
+    matchesSkill,
+    dedupeByName
 } from '../../core/skills';
 
 export interface AddSkillsOptions {
@@ -119,13 +122,13 @@ export async function runAddSkills(sources: string[], options: AddSkillsOptions 
                 if (options.list) {
                     if (isInteractive) {
                         const lines = discovered.map(item =>
-                            `  ${chalk.cyan(item.name)}${item.description ? chalk.dim(` — ${item.description}`) : ''}`
+                            `  ${chalk.cyan(skillLabel(item))}${item.description ? chalk.dim(` — ${item.description}`) : ''}`
                         );
                         p.note(lines.join('\n'), `Available skills in "${source}"`);
                     } else {
                         console.log(chalk.blue.bold(`\nAvailable skills in "${source}":\n`));
                         for (const item of discovered) {
-                            console.log(`  - ${chalk.green(item.name)}${item.description ? chalk.dim(` — ${item.description}`) : ''}`);
+                            console.log(`  - ${chalk.green(skillLabel(item))}${item.description ? chalk.dim(` — ${item.description}`) : ''}`);
                         }
                         console.log('');
                     }
@@ -138,9 +141,7 @@ export async function runAddSkills(sources: string[], options: AddSkillsOptions 
                     // CLI flag: --skill <name>
                     const requested = Array.isArray(options.skill) ? options.skill : [options.skill];
                     if (!requested.includes('*')) {
-                        selectedSkills = discovered.filter(d =>
-                            requested.some(r => r.toLowerCase() === d.name.toLowerCase())
-                        );
+                        selectedSkills = discovered.filter(d => requested.some(r => matchesSkill(d, r)));
                         if (selectedSkills.length === 0) {
                             const msg = `None of the requested skills [${requested.join(', ')}] were found in "${source}".`;
                             isInteractive ? p.log.error(chalk.red(msg)) : console.error(chalk.red(msg));
@@ -148,13 +149,13 @@ export async function runAddSkills(sources: string[], options: AddSkillsOptions 
                         }
                     }
                     if (isInteractive) {
-                        p.log.step(`Selected ${selectedSkills.length} skill${selectedSkills.length !== 1 ? 's' : ''}: ${selectedSkills.map(s => s.name).join(', ')}`);
+                        p.log.step(`Selected ${selectedSkills.length} skill${selectedSkills.length !== 1 ? 's' : ''}: ${selectedSkills.map(skillLabel).join(', ')}`);
                     }
                 } else if (discovered.length > 1 && !options.all && isInteractive) {
                     // Interactive multi-select with search, select-all, and spacebar checkbox toggle
                     const skillChoices = discovered.map(sk => ({
-                        value: sk.name,
-                        label: sk.name,
+                        value: skillLabel(sk),
+                        label: skillLabel(sk),
                         description: sk.description,
                     }));
 
@@ -170,10 +171,19 @@ export async function runAddSkills(sources: string[], options: AddSkillsOptions 
                         continue;
                     }
 
-                    selectedSkills = discovered.filter(d => chosenNames.includes(d.name));
+                    selectedSkills = discovered.filter(d => chosenNames.includes(skillLabel(d)));
                 } else if (isInteractive && discovered.length === 1) {
-                    p.log.step(`Selected 1 skill: ${discovered[0].name}`);
+                    p.log.step(`Selected 1 skill: ${skillLabel(discovered[0])}`);
                 }
+
+                // Each skill installs to a folder named after it: two owners' skills with one
+                // name would overwrite each other, so only the first of them goes in.
+                const { kept, skipped } = dedupeByName(selectedSkills);
+                for (const { skill, clashesWith } of skipped) {
+                    const msg = `Skipped ${skillLabel(skill)}: ${skillLabel(clashesWith)} installs to the same folder ("${skill.name}"). Install it on its own with --skill ${skillLabel(skill)}.`;
+                    isInteractive ? p.log.warn(chalk.yellow(msg)) : console.warn(chalk.yellow(msg));
+                }
+                selectedSkills = kept;
 
                 let targetDirs: string[] = [];
                 let selectedAgentIds: string[] = [];
@@ -301,6 +311,7 @@ export async function runAddSkills(sources: string[], options: AddSkillsOptions 
                         const destPath = await installSkill(item.sourceDir, targetDir, item.name);
                         installedList.push({
                             name: item.name,
+                            ...(item.id ? { id: item.id } : {}),
                             dir: path.relative(process.cwd(), destPath) || destPath,
                             description: item.description
                         });
@@ -380,7 +391,7 @@ export const addSkillCommand = new Command('add-skill')
     .argument('<sources...>', 'Repository shorthands (e.g. pphatdev/skills), git URLs, or local paths')
     .option('-d, --dir <dir>', 'Custom target directory for skills (default: .agent/skills)')
     .option('-g, --global', 'Install skills globally to ~/.agent/skills')
-    .option('-s, --skill <skills...>', 'Install specific skill(s) by name (* for all)')
+    .option('-s, --skill <skills...>', 'Install specific skill(s) by name or owner/name (* for all)')
     .option('-a, --agent <agents...>', 'Target specific coding agent(s) (claude, cursor, agent, etc.)')
     .option('-y, --yes', 'Skip interactive prompts and install with defaults')
     .option('--all', 'Install all available skills from the repository without prompting')
@@ -390,6 +401,7 @@ ${chalk.blue.bold('Examples:')}
   $ pphat add skill pphatdev/skills
   $ pphat add skill pphatdev/skills pphatdev/skills1 pphatdev/skills2
   $ pphat add skill pphatdev/skills --skill reporting-and-analytics
+  $ pphat add skill pphatdev/skills --skill L-Sophat/project-structure
   $ pphat add skill pphatdev/skills -a claude-code cursor
   $ pphat add skill pphatdev/skills --all -y
   $ pphat add skill pphatdev/skills --list

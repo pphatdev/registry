@@ -125,6 +125,9 @@ npx pphat add skill pphatdev/skills --list
 # Target specific skills from a repository
 npx pphat add skill pphatdev/skills --skill reporting-and-analytics
 
+# A skill in a namespaced catalog (.agents/skills/<owner>/<skill>/), by owner/name
+npx pphat add skill pphatdev/skills --skill L-Sophat/project-structure
+
 # Target specific coding agents (e.g. claude, cursor, agent)
 npx pphat add skill pphatdev/skills -a claude cursor
 
