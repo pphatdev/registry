@@ -147,6 +147,15 @@ npx pphat list skills
 
 Installed skills are tracked in `skills-lock.json` and `.skills.json` (with deterministic SHA-256 integrity hashes), and saved to your target agent directory (e.g. `.agent/skills/`, `.claude/skills/`, `.cursor/skills/`).
 
+## 📊 Install counts
+
+When you install skills from the [pphatdev/skills](https://skills.pphat.me) catalog, the CLI tells skills.pphat.me which skills were installed (their `owner/name` ids, nothing else), so each skill page can show how often it's used. Nothing is sent for other sources or in CI. Turn it off with either:
+
+```bash
+export DO_NOT_TRACK=1
+export PPHAT_TELEMETRY=0
+```
+
 ## 🌍 Global Installation (Optional)
 If you plan to use it frequently across many projects, you can install it globally:
 ```bash

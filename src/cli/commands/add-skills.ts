@@ -26,6 +26,7 @@ import {
     matchesSkill,
     dedupeByName
 } from '../../core/skills';
+import { reportInstalls } from '../../core/telemetry';
 
 export interface AddSkillsOptions {
     dir?: string;
@@ -317,6 +318,9 @@ export async function runAddSkills(sources: string[], options: AddSkillsOptions 
                         });
                     }
                 }
+
+                // Anonymous install count for the catalog's skill pages (see core/telemetry).
+                await reportInstalls(parsed, selectedSkills.map(skillLabel));
 
                 const now = new Date().toISOString();
                 const manifestKey = parsed.raw;
